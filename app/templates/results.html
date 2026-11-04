@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Audit Results | {{ scan.repo_url }}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-page: #141415;
+      --bg-card: #19191b;
+      --bg-raised: #232325;
+      --border-hairline: rgba(237, 237, 237, 0.08);
+      --text-primary: #ededed;
+      --text-secondary: #a1a1a6;
+      --text-muted: #85858b;
+      --status-danger: #e5484d;
+      --status-warn: #d97706;
+      --status-clean: #4cc38a;
+      --font-sans: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-mono: 'IBM Plex Mono', monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background-color: var(--bg-page);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 20px;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .shell {
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 32px 24px 64px;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 56px;
+      border-bottom: 1px solid var(--border-hairline);
+      margin-bottom: 32px;
+    }
+
+    .brand {
+      font-size: 16px;
+      font-weight: 500;
+      color: var(--text-primary);
+      text-decoration: none;
+    }
+
+    .back-link {
+      font-size: 13px;
+      color: var(--text-secondary);
+      text-decoration: none;
+    }
+
+    .back-link:hover {
+      color: var(--text-primary);
+    }
+
+    .header-block {
+      margin-bottom: 24px;
+    }
+
+    .header-block h1 {
+      font-family: var(--font-mono);
+      font-size: 24px;
+      line-height: 32px;
+      font-weight: 500;
+      margin-bottom: 4px;
+    }
+
+    .header-meta {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .stats-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+      margin-bottom: 32px;
+    }
+
+    .stat-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-hairline);
+      border-radius: 12px;
+      padding: 20px;
+    }
+
+    .stat-label {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-bottom: 8px;
+    }
+
+    .stat-value {
+      font-family: var(--font-mono);
+      font-size: 28px;
+      line-height: 32px;
+      font-weight: 500;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .table-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-hairline);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+
+    th, td {
+      padding: 12px 20px;
+      text-align: left;
+      border-bottom: 1px solid var(--border-hairline);
+      vertical-align: top;
+    }
+
+    th {
+      font-size: 12px;
+      font-weight: 400;
+      color: var(--text-muted);
+    }
+
+    tr:last-child td {
+      border-bottom: none;
+    }
+
+    .sev-cell {
+      white-space: nowrap;
+      font-family: var(--font-mono);
+      font-size: 12px;
+    }
+
+    .status-dot {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      margin-right: 8px;
+    }
+
+    .sev-CRITICAL, .sev-HIGH { background-color: var(--status-danger); }
+    .sev-MEDIUM, .sev-LOW { background-color: var(--status-warn); }
+
+    .keycap {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text-secondary);
+      background: var(--bg-raised);
+      border: 1px solid var(--border-hairline);
+      border-radius: 4px;
+      padding: 2px 8px;
+    }
+
+    .finding-title {
+      font-weight: 500;
+      color: var(--text-primary);
+      margin-bottom: 4px;
+    }
+
+    .finding-detail {
+      font-size: 13px;
+      color: var(--text-secondary);
+    }
+
+    .clean-state {
+      padding: 32px 20px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      color: var(--text-secondary);
+    }
+
+    .dot-clean {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background-color: var(--status-clean);
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <a href="/" class="brand">RepoSnitch</a>
+      <a href="/" class="back-link">New repository audit</a>
+    </header>
+
+    <section class="header-block">
+      <h1>{{ scan.repo_url }}</h1>
+      <div class="header-meta">Audited {{ scan.scanned_at }} · Scan #{{ scan.id }}</div>
+    </section>
+
+    <section class="stats-row">
+      <div class="stat-card">
+        <div class="stat-label">Total findings</div>
+        <div class="stat-value">{{ scan.total_findings }}</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Committed secrets</div>
+        <div class="stat-value">{{ scan.secrets_count }}</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Dependency CVEs</div>
+        <div class="stat-value">{{ scan.deps_count }}</div>
+      </div>
+    </section>
+
+    <section class="table-card">
+      {% if findings %}
+      <table>
+        <thead>
+          <tr>
+            <th style="width: 120px;">Severity</th>
+            <th style="width: 110px;">Check</th>
+            <th style="width: 280px;">Source locator</th>
+            <th>Finding</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for f in findings %}
+          <tr>
+            <td class="sev-cell">
+              <span class="status-dot sev-{{ f.severity }}"></span>{{ f.severity | capitalize }}
+            </td>
+            <td style="color: var(--text-secondary); font-size: 13px;">{{ f.category | capitalize }}</td>
+            <td><span class="keycap">{{ f.locator }}</span></td>
+            <td>
+              <div class="finding-title">{{ f.title }}</div>
+              <div class="finding-detail">{{ f.detail }}</div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <div class="clean-state">
+        <span class="dot-clean"></span>
+        <span>No leaked secrets or vulnerable dependencies detected in this repository</span>
+      </div>
+      {% endif %}
+    </section>
+  </div>
+</body>
+</html>
