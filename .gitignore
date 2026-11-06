@@ -5,5 +5,10 @@ local_audit.db
 .env
 .terraform/
 *.tfstate
-*.tfstate.backup
+*.tfstate.*
+*.tfvars
+*.tfvars.json
+crash.log
 *.pem
+tfplan
+*.tfplan
