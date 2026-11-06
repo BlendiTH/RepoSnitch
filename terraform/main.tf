@@ -117,6 +117,88 @@ resource "aws_route_table_association" "private" {
   route_table_id = aws_route_table.private.id
 }
 
+# firewall rules
+
+locals {
+  allowed_tcp_ports = {
+    ssh   = 22
+    http  = 80
+    https = 443
+  }
+
+  private_ingress_rules = {
+    for rule in setproduct(var.public_subnet_cidrs, [22, 80, 443]) :
+    "${rule[0]}-${rule[1]}" => {
+      cidr = rule[0]
+      port = rule[1]
+    }
+  }
+}
+
+# public security group
+resource "aws_security_group" "public" {
+  name        = "${var.project_name}-public-sg"
+  description = "Allow SSH, HTTP and HTTPS from the internet"
+  vpc_id      = aws_vpc.main.id
+
+  tags = {
+    Name = "${var.project_name}-public-sg"
+    Tier = "Public"
+  }
+}
+
+# public inbound rules
+resource "aws_vpc_security_group_ingress_rule" "public" {
+  for_each = local.allowed_tcp_ports
+
+  security_group_id = aws_security_group.public.id
+  cidr_ipv4         = "0.0.0.0/0"
+  from_port         = each.value
+  to_port           = each.value
+  ip_protocol       = "tcp"
+  description       = "Allow ${upper(each.key)} from the internet"
+}
+
+# public outbound rule
+resource "aws_vpc_security_group_egress_rule" "public" {
+  security_group_id = aws_security_group.public.id
+  cidr_ipv4         = "0.0.0.0/0"
+  ip_protocol       = "-1"
+  description       = "Allow all outbound traffic"
+}
+
+# private security group
+resource "aws_security_group" "private" {
+  name        = "${var.project_name}-private-sg"
+  description = "Allow SSH, HTTP and HTTPS from public subnets only"
+  vpc_id      = aws_vpc.main.id
+
+  tags = {
+    Name = "${var.project_name}-private-sg"
+    Tier = "Private"
+  }
+}
+
+# private inbound rules
+resource "aws_vpc_security_group_ingress_rule" "private" {
+  for_each = local.private_ingress_rules
+
+  security_group_id = aws_security_group.private.id
+  cidr_ipv4         = each.value.cidr
+  from_port         = each.value.port
+  to_port           = each.value.port
+  ip_protocol       = "tcp"
+  description       = "Allow TCP ${each.value.port} from public subnet ${each.value.cidr}"
+}
+
+# private outbound rule
+resource "aws_vpc_security_group_egress_rule" "private" {
+  security_group_id = aws_security_group.private.id
+  cidr_ipv4         = "0.0.0.0/0"
+  ip_protocol       = "-1"
+  description       = "Allow all outbound traffic"
+}
+
 # outputs
 output "vpc_id" {
   description = "RepoSnitch VPC ID"
@@ -136,4 +218,14 @@ output "public_subnet_ids" {
 output "private_subnet_ids" {
   description = "Private subnet IDs"
   value       = aws_subnet.private[*].id
+}
+
+output "public_security_group_id" {
+  description = "Public security group ID"
+  value       = aws_security_group.public.id
+}
+
+output "private_security_group_id" {
+  description = "Private security group ID"
+  value       = aws_security_group.private.id
 }
