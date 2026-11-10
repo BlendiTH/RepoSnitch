@@ -38,3 +38,17 @@ variable "private_subnet_cidrs" {
     error_message = "2 private subnet CIDRs are required (one per AZ)."
   }
 }
+
+# ec2 config
+
+variable "ec2_instance_type" {
+  description = "EC2 instance type"
+  type        = string
+  default     = "t2.micro"
+}
+
+variable "ssh_public_key_path" {
+  description = "Path to the local SSH public key"
+  type        = string
+  default     = "~/.ssh/reposnitch-ec2.pub"
+}

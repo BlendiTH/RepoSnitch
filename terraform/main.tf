@@ -25,6 +25,11 @@ data "aws_availability_zones" "available" {
   state = "available"
 }
 
+# latest amazon linux 23 ami
+data "aws_ssm_parameter" "amazon_linux_2023" {
+  name = "/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64"
+}
+
 locals {
   az_count = 2
   azs      = slice(data.aws_availability_zones.available.names, 0, local.az_count)
@@ -199,6 +204,39 @@ resource "aws_vpc_security_group_egress_rule" "private" {
   description       = "Allow all outbound traffic"
 }
 
+# ec2 instance
+
+# upload public ssh key to aws
+resource "aws_key_pair" "reposnitch" {
+  key_name   = "${var.project_name}-ec2-key"
+  public_key = file(pathexpand(var.ssh_public_key_path))
+
+  tags = {
+    Name = "${var.project_name}-ec2-key"
+  }
+}
+
+# public ec2 instance
+resource "aws_instance" "public" {
+  ami                         = data.aws_ssm_parameter.amazon_linux_2023.value
+  instance_type               = var.ec2_instance_type
+  subnet_id                   = aws_subnet.public[0].id
+  vpc_security_group_ids      = [aws_security_group.public.id]
+  associate_public_ip_address = true
+  key_name                    = aws_key_pair.reposnitch.key_name
+
+  # require imdsv2 for instance metadata access
+  metadata_options {
+    http_endpoint = "enabled"
+    http_tokens   = "required"
+  }
+
+  tags = {
+    Name = "${var.project_name}-ec2"
+    Tier = "Public"
+  }
+}
+
 # outputs
 output "vpc_id" {
   description = "RepoSnitch VPC ID"
@@ -228,4 +266,19 @@ output "public_security_group_id" {
 output "private_security_group_id" {
   description = "Private security group ID"
   value       = aws_security_group.private.id
+}
+
+output "ec2_instance_id" {
+  description = "EC2 instance ID"
+  value       = aws_instance.public.id
+}
+
+output "ec2_public_ip" {
+  description = "EC2 public IPv4 address"
+  value       = aws_instance.public.public_ip
+}
+
+output "ec2_public_dns" {
+  description = "EC2 public DNS name"
+  value       = aws_instance.public.public_dns
 }

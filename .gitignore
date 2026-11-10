@@ -12,3 +12,7 @@ crash.log
 *.pem
 tfplan
 *.tfplan
+
+# Local SSH keys
+reposnitch-ec2
+reposnitch-ec2.pub
