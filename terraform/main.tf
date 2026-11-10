@@ -25,6 +25,9 @@ data "aws_availability_zones" "available" {
   state = "available"
 }
 
+# current aws account identity
+data "aws_caller_identity" "current" {}
+
 # latest amazon linux 23 ami
 data "aws_ssm_parameter" "amazon_linux_2023" {
   name = "/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64"
@@ -237,6 +240,158 @@ resource "aws_instance" "public" {
   }
 }
 
+# s3 object storage
+
+locals {
+  public_bucket_name  = "${lower(var.project_name)}-public-${data.aws_caller_identity.current.account_id}-${var.region}"
+  private_bucket_name = "${lower(var.project_name)}-protected-${data.aws_caller_identity.current.account_id}-${var.region}"
+}
+
+resource "terraform_data" "s3_buckets" {
+  input = {
+    public_bucket  = local.public_bucket_name
+    private_bucket = local.private_bucket_name
+    region         = var.region
+    project_name   = var.project_name
+  }
+
+  # create buckets
+  provisioner "local-exec" {
+    interpreter = [
+      "powershell.exe",
+      "-NoProfile",
+      "-ExecutionPolicy",
+      "Bypass",
+      "-File"
+    ]
+
+    command = "${path.module}/scripts/s3-buckets-create.ps1"
+
+    environment = {
+      PUBLIC_BUCKET      = self.input.public_bucket
+      PRIVATE_BUCKET     = self.input.private_bucket
+      AWS_DEFAULT_REGION = self.input.region
+      PROJECT_NAME       = self.input.project_name
+    }
+  }
+
+  # delete buckets during terraform destroy
+  provisioner "local-exec" {
+    when = destroy
+    interpreter = [
+      "powershell.exe",
+      "-NoProfile",
+      "-ExecutionPolicy",
+      "Bypass",
+      "-File"
+    ]
+
+    command = "${path.module}/scripts/s3-buckets-destroy.ps1"
+
+    environment = {
+      PUBLIC_BUCKET      = self.input.public_bucket
+      PRIVATE_BUCKET     = self.input.private_bucket
+      AWS_DEFAULT_REGION = self.input.region
+    }
+  }
+}
+
+# enforce bucket ownership on public bucket
+resource "aws_s3_bucket_ownership_controls" "public" {
+  bucket = local.public_bucket_name
+
+  rule {
+    object_ownership = "BucketOwnerEnforced"
+  }
+
+  depends_on = [terraform_data.s3_buckets]
+}
+
+# enforce bucket ownership on protected bucket
+resource "aws_s3_bucket_ownership_controls" "private" {
+  bucket = local.private_bucket_name
+
+  rule {
+    object_ownership = "BucketOwnerEnforced"
+  }
+
+  depends_on = [terraform_data.s3_buckets]
+}
+
+# public bucket access settings
+resource "aws_s3_bucket_public_access_block" "public" {
+  bucket = local.public_bucket_name
+
+  block_public_acls       = true
+  ignore_public_acls      = true
+  block_public_policy     = false
+  restrict_public_buckets = false
+
+  depends_on = [terraform_data.s3_buckets]
+}
+
+# protected bucket blocks all public access
+resource "aws_s3_bucket_public_access_block" "private" {
+  bucket = local.private_bucket_name
+
+  block_public_acls       = true
+  ignore_public_acls      = true
+  block_public_policy     = true
+  restrict_public_buckets = true
+
+  depends_on = [terraform_data.s3_buckets]
+}
+
+# encryption for public bucket
+resource "aws_s3_bucket_server_side_encryption_configuration" "public" {
+  bucket = local.public_bucket_name
+
+  rule {
+    apply_server_side_encryption_by_default {
+      sse_algorithm = "AES256"
+    }
+  }
+
+  depends_on = [terraform_data.s3_buckets]
+}
+
+# encryption for protected bucket
+resource "aws_s3_bucket_server_side_encryption_configuration" "private" {
+  bucket = local.private_bucket_name
+
+  rule {
+    apply_server_side_encryption_by_default {
+      sse_algorithm = "AES256"
+    }
+  }
+
+  depends_on = [terraform_data.s3_buckets]
+}
+
+# allow public read-only access to objects
+resource "aws_s3_bucket_policy" "public" {
+  bucket = local.public_bucket_name
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+
+    Statement = [
+      {
+        Sid       = "AllowPublicReadOnly"
+        Effect    = "Allow"
+        Principal = "*"
+        Action    = "s3:GetObject"
+        Resource  = "arn:aws:s3:::${local.public_bucket_name}/*"
+      }
+    ]
+  })
+
+  depends_on = [
+    terraform_data.s3_buckets,
+    aws_s3_bucket_public_access_block.public
+  ]
+}
+
 # outputs
 output "vpc_id" {
   description = "RepoSnitch VPC ID"
@@ -281,4 +436,14 @@ output "ec2_public_ip" {
 output "ec2_public_dns" {
   description = "EC2 public DNS name"
   value       = aws_instance.public.public_dns
+}
+
+output "public_s3_bucket_name" {
+  description = "Public S3 bucket name"
+  value       = local.public_bucket_name
+}
+
+output "private_s3_bucket_name" {
+  description = "Protected S3 bucket name"
+  value       = local.private_bucket_name
 }
