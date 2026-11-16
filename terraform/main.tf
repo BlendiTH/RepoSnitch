@@ -28,6 +28,11 @@ data "aws_availability_zones" "available" {
 # current aws account identity
 data "aws_caller_identity" "current" {}
 
+# latest amazon linux 23 ami
+data "aws_ssm_parameter" "amazon_linux_2023" {
+  name = "/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64"
+}
+
 locals {
   az_count = 2
   azs      = slice(data.aws_availability_zones.available.names, 0, local.az_count)
@@ -216,13 +221,12 @@ resource "aws_key_pair" "reposnitch" {
 
 # public ec2 instance
 resource "aws_instance" "public" {
-  ami                         = "ami-09bf9dfeeb1e9adbc"
+  ami                         = data.aws_ssm_parameter.amazon_linux_2023.value
   instance_type               = var.ec2_instance_type
   subnet_id                   = aws_subnet.public[0].id
   vpc_security_group_ids      = [aws_security_group.public.id]
   associate_public_ip_address = true
   key_name                    = aws_key_pair.reposnitch.key_name
-  iam_instance_profile        = "LabInstanceProfile"
 
   # require imdsv2 for instance metadata access
   metadata_options {
