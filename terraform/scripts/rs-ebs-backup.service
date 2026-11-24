@@ -1,0 +1,13 @@
+[Unit]
+Description=RepoSnitch automated EBS backup and retention
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+Environment=AWS_DEFAULT_REGION=us-east-1
+WorkingDirectory=/
+ExecStart=/usr/local/sbin/reposnitch-ebs-backup.sh
+TimeoutStartSec=0
+UMask=0077

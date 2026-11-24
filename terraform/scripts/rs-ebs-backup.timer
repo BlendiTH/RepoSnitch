@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily RepoSnitch EBS backup schedule
+
+[Timer]
+OnCalendar=*-*-* 08:00:00 UTC
+Persistent=true
+RandomizedDelaySec=5m
+Unit=rs-ebs-backup.service
+
+[Install]
+WantedBy=timers.target

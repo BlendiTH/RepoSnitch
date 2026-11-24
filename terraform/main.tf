@@ -221,12 +221,13 @@ resource "aws_key_pair" "reposnitch" {
 
 # public ec2 instance
 resource "aws_instance" "public" {
-  ami                         = data.aws_ssm_parameter.amazon_linux_2023.value
+  ami                         = "ami-09bf9dfeeb1e9adbc" # preserves existing RepoSnitch instance AMI
   instance_type               = var.ec2_instance_type
   subnet_id                   = aws_subnet.public[0].id
   vpc_security_group_ids      = [aws_security_group.public.id]
   associate_public_ip_address = true
   key_name                    = aws_key_pair.reposnitch.key_name
+  iam_instance_profile        = "LabInstanceProfile"
 
   # require imdsv2 for instance metadata access
   metadata_options {
@@ -446,4 +447,54 @@ output "public_s3_bucket_name" {
 output "private_s3_bucket_name" {
   description = "Protected S3 bucket name"
   value       = local.private_bucket_name
+}
+
+# automated EBS backup and retention
+
+resource "terraform_data" "ebs_backup" {
+  triggers_replace = {
+    instance_id = aws_instance.public.id
+
+    backup_script_sha256 = filesha256(
+      "${path.module}/scripts/ebs-backup.sh"
+    )
+
+    service_sha256 = filesha256(
+      "${path.module}/scripts/rs-ebs-backup.service"
+    )
+
+    timer_sha256 = filesha256(
+      "${path.module}/scripts/rs-ebs-backup.timer"
+    )
+
+    deployment_script_sha256 = filesha256(
+      "${path.module}/scripts/deploy-ebs-backup.ps1"
+    )
+  }
+
+  provisioner "local-exec" {
+    interpreter = [
+      "powershell.exe",
+      "-NoProfile",
+      "-ExecutionPolicy",
+      "Bypass",
+      "-File"
+    ]
+
+    command = "${path.module}/scripts/deploy-ebs-backup.ps1"
+
+    environment = {
+      AWS_REGION     = var.region
+      INSTANCE_ID    = aws_instance.public.id
+      PRIVATE_BUCKET = local.private_bucket_name
+
+      BACKUP_SCRIPT_PATH  = "${path.module}/scripts/ebs-backup.sh"
+      BACKUP_SERVICE_PATH = "${path.module}/scripts/rs-ebs-backup.service"
+      BACKUP_TIMER_PATH   = "${path.module}/scripts/rs-ebs-backup.timer"
+    }
+  }
+
+  depends_on = [
+    aws_s3_bucket_server_side_encryption_configuration.private
+  ]
 }
