@@ -125,6 +125,35 @@ resource "aws_route_table_association" "private" {
   route_table_id = aws_route_table.private.id
 }
 
+# place the NAT Gateway in a public subnet for private instances outbound access
+
+resource "aws_eip" "nat" {
+  domain = "vpc"
+
+  tags = {
+    Name = "${var.project_name}-nat-eip"
+    Tier = "Public"
+  }
+}
+
+resource "aws_nat_gateway" "main" {
+  allocation_id = aws_eip.nat.id
+  subnet_id     = aws_subnet.public[0].id
+
+  depends_on = [aws_internet_gateway.main]
+
+  tags = {
+    Name = "${var.project_name}-nat"
+    Tier = "Public"
+  }
+}
+
+resource "aws_route" "private_internet" {
+  route_table_id         = aws_route_table.private.id
+  destination_cidr_block = "0.0.0.0/0"
+  nat_gateway_id         = aws_nat_gateway.main.id
+}
+
 # firewall rules
 
 locals {
@@ -239,6 +268,31 @@ resource "aws_instance" "public" {
     Name = "${var.project_name}-ec2"
     Tier = "Public"
   }
+}
+
+# private VM uses SSM access and the S3 backed application bootstrap
+
+resource "aws_instance" "private" {
+  ami                         = "ami-09bf9dfeeb1e9adbc"
+  instance_type               = var.ec2_instance_type
+  subnet_id                   = aws_subnet.private[0].id
+  vpc_security_group_ids      = [aws_security_group.private.id]
+  associate_public_ip_address = false
+  key_name                    = aws_key_pair.reposnitch.key_name
+  iam_instance_profile        = "LabInstanceProfile"
+  user_data                   = file("${path.module}/scripts/ec2-bootstrap.sh")
+
+  metadata_options {
+    http_endpoint = "enabled"
+    http_tokens   = "required"
+  }
+
+  tags = {
+    Name = "${var.project_name}-private-ec2"
+    Tier = "Private"
+  }
+
+  depends_on = [aws_route.private_internet]
 }
 
 # s3 object storage
@@ -437,6 +491,21 @@ output "ec2_public_ip" {
 output "ec2_public_dns" {
   description = "EC2 public DNS name"
   value       = aws_instance.public.public_dns
+}
+
+output "nat_gateway_id" {
+  description = "NAT Gateway ID"
+  value       = aws_nat_gateway.main.id
+}
+
+output "private_instance_id" {
+  description = "Private EC2 instance ID"
+  value       = aws_instance.private.id
+}
+
+output "private_instance_private_ip" {
+  description = "Private EC2 instance IPv4 address"
+  value       = aws_instance.private.private_ip
 }
 
 output "public_s3_bucket_name" {
