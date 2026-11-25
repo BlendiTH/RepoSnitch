@@ -2,6 +2,10 @@ terraform {
   required_version = ">= 1.5.0"
 
   required_providers {
+    archive = {
+      source  = "hashicorp/archive"
+      version = "~> 2.0"
+    }
     aws = {
       source  = "hashicorp/aws"
       version = "~> 6.0"
@@ -566,4 +570,48 @@ resource "terraform_data" "ebs_backup" {
   depends_on = [
     aws_s3_bucket_server_side_encryption_configuration.private
   ]
+}
+
+# Discord notifier Lambda
+
+data "aws_iam_role" "lab" {
+  name = "LabRole"
+}
+
+resource "aws_secretsmanager_secret" "discord_webhook" {
+  name                    = var.discord_secret_name
+  description             = "Discord webhook URL for the RepoSnitch notifier Lambda"
+  recovery_window_in_days = 0
+}
+
+data "archive_file" "discord_notifier" {
+  type        = "zip"
+  source_dir  = "${path.module}/lambda/discord-notifier/publish"
+  output_path = "${path.module}/lambda/discord-notifier.zip"
+}
+
+resource "aws_lambda_function" "discord_notifier" {
+  function_name    = "${var.project_name}-discord-notifier"
+  role             = data.aws_iam_role.lab.arn
+  runtime          = "dotnet10"
+  handler          = "DiscordNotifier::DiscordNotifier.Function::FunctionHandler"
+  architectures    = ["x86_64"]
+  memory_size      = 512
+  timeout          = 30
+  filename         = data.archive_file.discord_notifier.output_path
+  source_code_hash = data.archive_file.discord_notifier.output_base64sha256
+
+  environment {
+    variables = {
+      DISCORD_SECRET_ID = aws_secretsmanager_secret.discord_webhook.name
+    }
+  }
+}
+
+output "discord_notifier_function_name" {
+  value = aws_lambda_function.discord_notifier.function_name
+}
+
+output "discord_webhook_secret_name" {
+  value = aws_secretsmanager_secret.discord_webhook.name
 }

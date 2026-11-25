@@ -52,3 +52,11 @@ variable "ssh_public_key_path" {
   type        = string
   default     = "~/.ssh/reposnitch-ec2.pub"
 }
+
+# discord notifier
+
+variable "discord_secret_name" {
+  description = "Secrets Manager name that holds the Discord webhook URL (value is set outside Terraform)"
+  type        = string
+  default     = "reposnitch/discord-webhook"
+}
