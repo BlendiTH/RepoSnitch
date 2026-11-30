@@ -615,3 +615,68 @@ output "discord_notifier_function_name" {
 output "discord_webhook_secret_name" {
   value = aws_secretsmanager_secret.discord_webhook.name
 }
+
+# AWS budget and SNS alert to Discord Lambda
+
+resource "aws_sns_topic" "budget_alerts" {
+  name = "${var.project_name}-budget-alerts"
+}
+
+resource "aws_sns_topic_policy" "budget_alerts" {
+  arn = aws_sns_topic.budget_alerts.arn
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid       = "AllowBudgetsPublish"
+        Effect    = "Allow"
+        Principal = { Service = "budgets.amazonaws.com" }
+        Action    = "sns:Publish"
+        Resource  = aws_sns_topic.budget_alerts.arn
+        Condition = {
+          StringEquals = {
+            "aws:SourceAccount" = data.aws_caller_identity.current.account_id
+          }
+        }
+      }
+    ]
+  })
+}
+
+resource "aws_sns_topic_subscription" "budget_to_discord" {
+  topic_arn = aws_sns_topic.budget_alerts.arn
+  protocol  = "lambda"
+  endpoint  = aws_lambda_function.discord_notifier.arn
+}
+
+resource "aws_lambda_permission" "allow_sns_budget" {
+  statement_id  = "AllowExecutionFromSNSBudgetAlerts"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.discord_notifier.function_name
+  principal     = "sns.amazonaws.com"
+  source_arn    = aws_sns_topic.budget_alerts.arn
+}
+
+resource "aws_budgets_budget" "monthly_cost" {
+  name         = "${var.project_name}-monthly-budget"
+  budget_type  = "COST"
+  limit_amount = "50"
+  limit_unit   = "USD"
+  time_unit    = "MONTHLY"
+
+  notification {
+    comparison_operator       = "GREATER_THAN"
+    threshold                 = 10
+    threshold_type            = "PERCENTAGE"
+    notification_type         = "ACTUAL"
+    subscriber_sns_topic_arns = [aws_sns_topic.budget_alerts.arn]
+  }
+
+  depends_on = [aws_sns_topic_policy.budget_alerts]
+}
+
+output "budget_alerts_topic_arn" {
+  description = "SNS topic ARN for AWS Budget alerts"
+  value       = aws_sns_topic.budget_alerts.arn
+}
