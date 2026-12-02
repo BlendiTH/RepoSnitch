@@ -36,7 +36,11 @@ It is a small, readable cousin of tools like Gitleaks, TruffleHog and GitGuardia
  
 See how RepoSnitch scans GitHub repositories for exposed secrets and vulnerable dependencies.
 
-[![RepoSnitch: A Closer Look](https://img.youtube.com/vi/FmSG2ZvZZRQ/maxresdefault.jpg)](https://youtu.be/FmSG2ZvZZRQ)
+<a href="https://youtu.be/FmSG2ZvZZRQ">
+  <img src="https://img.youtube.com/vi/FmSG2ZvZZRQ/maxresdefault.jpg"
+       alt="RepoSnitch: A Closer Look"
+       width="700">
+</a>
 
 > *Click the thumbnail to watch the video on YouTube.*
 
