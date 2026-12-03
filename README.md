@@ -63,37 +63,34 @@ See how RepoSnitch scans GitHub repositories for exposed secrets and vulnerable 
 flowchart LR
     subgraph VPC["VPC 10.0.0.0/16"]
         IGW["Internet Gateway"]
-        subgraph Pub["Public subnet 10.0.1.0/24"]
-            subgraph EC2["Public EC2"]
+        subgraph Pub["Public subnets 10.0.1.0/24, 10.0.2.0/24"]
+            ALB["ALB<br/>us-east-1a / 1b"]
+            subgraph EC2["Public EC2 (10.0.1.0/24)"]
                 Nginx["Nginx :80"] --> Gunicorn["Gunicorn :8000"] --> Flask["Flask app<br/>RepoSnitch"]
             end
-            NAT["NAT Gateway"]
             EBS[("EBS snapshots<br/>7 days")]
         end
-        subgraph Priv["Private subnet 10.0.11.0/24"]
-            PEC2["Private EC2<br/>no public IP"]
-            DB[("PostgreSQL<br/>optional via DATABASE_URL")]
+        subgraph Priv["Private subnets 10.0.11.0/24, 10.0.12.0/24"]
+            DB[("RDS PostgreSQL<br/>db.t3.micro · encrypted")]
         end
     end
 
     User([User]) --> IGW
-    IGW --> Nginx
+    IGW --> ALB
+    ALB --> Nginx
+    Flask --> DB
     Admin([Admin]) --> SSM["Systems Manager<br/>Session Manager"]
-    SSM --> PEC2
-    PEC2 --> NAT
-    NAT --> IGW
+    SSM --> EC2
     EC2 -. "daily (systemd)" .-> EBS
-    S3[("S3<br/>public + protected SSE-S3")] -. bootstrap .-> PEC2
-    Flask -. DATABASE_URL .-> DB
+    S3[("S3<br/>public + protected SSE-S3")] -. bootstrap .-> EC2
 
     Budgets["AWS Budgets"] --> SNS["SNS"] --> Lambda["Lambda<br/>.NET 10"]
     Secrets["Secrets Manager"] -.-> Lambda
     Lambda --> Discord["Discord webhook"]
 
-    linkStyle 0,1,2,3 stroke:#3b82f6,stroke-width:2px
-    linkStyle 4,5 stroke:#ec4899,stroke-width:2px
-    linkStyle 6,7 stroke:#f59e0b,stroke-width:2px
-    linkStyle 11,12,13,14 stroke:#10b981,stroke-width:2px
+    linkStyle 0,1,2,3,4,5 stroke:#3b82f6,stroke-width:2px
+    linkStyle 6,7 stroke:#ec4899,stroke-width:2px
+    linkStyle 10,11,12,13 stroke:#10b981,stroke-width:2px
 ```
 
 > **Blue** is the request path, **pink** is admin access through Session Manager (no SSH, no public IP), **orange** is outbound traffic from the private tier via the NAT gateway, and **green** is the cost-alert chain.

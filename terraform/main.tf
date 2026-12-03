@@ -161,10 +161,7 @@ resource "aws_route" "private_internet" {
 # firewall rules
 
 locals {
-  allowed_tcp_ports = {
-    ssh   = 22
-    https = 443
-  }
+  allowed_tcp_ports = {}
 
   private_ingress_rules = {
     for rule in setproduct(var.public_subnet_cidrs, [22, 80, 443]) :
