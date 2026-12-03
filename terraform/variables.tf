@@ -60,3 +60,11 @@ variable "discord_secret_name" {
   type        = string
   default     = "reposnitch/discord-webhook"
 }
+
+# database
+
+variable "db_password" {
+  description = "Master password for the RepoSnitch RDS PostgreSQL instance (pass via TF_VAR_db_password)"
+  type        = string
+  sensitive   = true
+}

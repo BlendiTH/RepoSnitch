@@ -5,7 +5,7 @@ exec > >(tee -a /var/log/ec2-bootstrap.log | logger -t ec2-bootstrap) 2>&1
 
 aws_region="us-east-1"
 s3_bucket="reposnitch-protected-298526054328-us-east-1"
-s3_key="task10/app.zip"
+s3_key="target-level/reposnitch-app.zip"
 app_root="/opt/reposnitch"
 app_dir="$app_root/app"
 

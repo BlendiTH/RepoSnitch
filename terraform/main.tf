@@ -163,7 +163,6 @@ resource "aws_route" "private_internet" {
 locals {
   allowed_tcp_ports = {
     ssh   = 22
-    http  = 80
     https = 443
   }
 
@@ -186,6 +185,42 @@ resource "aws_security_group" "public" {
     Name = "${var.project_name}-public-sg"
     Tier = "Public"
   }
+}
+
+resource "aws_security_group" "alb" {
+  name        = "${var.project_name}-alb-sg"
+  description = "Allow HTTP from the internet to the application load balancer"
+  vpc_id      = aws_vpc.main.id
+
+  tags = {
+    Name = "${var.project_name}-alb-sg"
+    Tier = "Public"
+  }
+}
+
+resource "aws_vpc_security_group_ingress_rule" "alb_http" {
+  security_group_id = aws_security_group.alb.id
+  cidr_ipv4         = "0.0.0.0/0"
+  from_port         = 80
+  to_port           = 80
+  ip_protocol       = "tcp"
+  description       = "Allow HTTP from the internet"
+}
+
+resource "aws_vpc_security_group_egress_rule" "alb" {
+  security_group_id = aws_security_group.alb.id
+  cidr_ipv4         = "0.0.0.0/0"
+  ip_protocol       = "-1"
+  description       = "Allow outbound traffic for ALB health checks"
+}
+
+resource "aws_vpc_security_group_ingress_rule" "public_from_alb_http" {
+  security_group_id            = aws_security_group.public.id
+  referenced_security_group_id = aws_security_group.alb.id
+  from_port                    = 80
+  to_port                      = 80
+  ip_protocol                  = "tcp"
+  description                  = "Allow HTTP only from the ALB"
 }
 
 # public inbound rules
@@ -679,4 +714,112 @@ resource "aws_budgets_budget" "monthly_cost" {
 output "budget_alerts_topic_arn" {
   description = "SNS topic ARN for AWS Budget alerts"
   value       = aws_sns_topic.budget_alerts.arn
+}
+
+# Application Load Balancer
+
+resource "aws_lb" "main" {
+  name               = "${var.project_name}-alb"
+  internal           = false
+  load_balancer_type = "application"
+  security_groups    = [aws_security_group.alb.id]
+  subnets            = aws_subnet.public[*].id
+
+  tags = {
+    Name = "${var.project_name}-alb"
+  }
+}
+
+resource "aws_lb_target_group" "app" {
+  name     = "${var.project_name}-tg"
+  port     = 80
+  protocol = "HTTP"
+  vpc_id   = aws_vpc.main.id
+
+  health_check {
+    path                = "/health"
+    protocol            = "HTTP"
+    matcher             = "200"
+    interval            = 30
+    timeout             = 5
+    healthy_threshold   = 2
+    unhealthy_threshold = 2
+  }
+}
+
+resource "aws_lb_listener" "http" {
+  load_balancer_arn = aws_lb.main.arn
+  port              = 80
+  protocol          = "HTTP"
+
+  default_action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.app.arn
+  }
+}
+
+resource "aws_lb_target_group_attachment" "public_ec2" {
+  target_group_arn = aws_lb_target_group.app.arn
+  target_id        = aws_instance.public.id
+  port             = 80
+}
+
+output "alb_dns_name" {
+  description = "DNS name of the RepoSnitch Application Load Balancer"
+  value       = aws_lb.main.dns_name
+}
+
+# Amazon RDS PostgreSQL
+
+resource "aws_db_subnet_group" "main" {
+  name       = "${lower(var.project_name)}-db-subnets"
+  subnet_ids = aws_subnet.private[*].id
+
+  tags = {
+    Name = "${var.project_name}-db-subnets"
+  }
+}
+
+resource "aws_security_group" "rds" {
+  name        = "${var.project_name}-rds-sg"
+  description = "Allow PostgreSQL (5432) from RepoSnitch EC2 security groups"
+  vpc_id      = aws_vpc.main.id
+
+  tags = {
+    Name = "${var.project_name}-rds-sg"
+  }
+}
+
+resource "aws_vpc_security_group_ingress_rule" "rds_from_public_ec2" {
+  security_group_id            = aws_security_group.rds.id
+  referenced_security_group_id = aws_security_group.public.id
+  from_port                    = 5432
+  to_port                      = 5432
+  ip_protocol                  = "tcp"
+  description                  = "Allow PostgreSQL from public EC2 SG"
+}
+
+resource "aws_db_instance" "postgres" {
+  identifier             = "${lower(var.project_name)}-postgres"
+  engine                 = "postgres"
+  instance_class         = "db.t3.micro"
+  allocated_storage      = 20
+  storage_type           = "gp3"
+  storage_encrypted      = true
+  db_name                = "reposnitch"
+  username               = "reposnitch"
+  password               = var.db_password
+  db_subnet_group_name   = aws_db_subnet_group.main.name
+  vpc_security_group_ids = [aws_security_group.rds.id]
+  publicly_accessible    = false
+  skip_final_snapshot    = true
+
+  tags = {
+    Name = "${var.project_name}-postgres"
+  }
+}
+
+output "rds_endpoint" {
+  description = "RDS PostgreSQL endpoint (host:port)"
+  value       = aws_db_instance.postgres.endpoint
 }
